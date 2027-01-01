@@ -1,0 +1,1193 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5" />
+  <title>PDM 2026-2027 | Control de Parada de Planta</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #f1f5f9; --surface: #ffffff; --surface-2: #f8fafc; --ink: #0f172a; --muted: #64748b;
+      --line: #e2e8f0; --navy: #0c162d; --slate: #334155; --blue: #1d4ed8; --blue-soft: #eff6ff;
+      --orange: #d97706; --green: #059669; --red: #dc2626; --ok: #15803d; --ok-soft: #dcfce7;
+      --r: 14px; --r-sm: 9px; --shadow: 0 2px 8px rgba(15,23,42,.05);
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; overflow-x: hidden; }
+    .topbar { position: sticky; top: 0; z-index: 40; background: var(--navy); color: #fff; border-bottom: 1px solid rgba(255,255,255,.08); }
+    .topbar-inner { max-width: 1520px; margin: 0 auto; padding: 10px 16px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .brand { display: flex; align-items: center; gap: 10px; margin-right: auto; min-width: 0; }
+    .brand-badge { width: 34px; height: 34px; flex: 0 0 34px; border-radius: 9px; background: linear-gradient(135deg,#2563eb,#1d4ed8); display: grid; place-items: center; font-weight: 800; font-size: 13px; }
+    .brand h1 { margin: 0; font-size: 15px; font-weight: 700; }
+    .brand small { display: block; color: #94a3b8; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .top-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .status-pill { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: rgba(255,255,255,.1); color: #e2e8f0; }
+    .status-pill.ok { background: rgba(34,197,94,.18); color: #86efac; }
+    .status-pill.err { background: rgba(239,68,68,.22); color: #fca5a5; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--line); border-radius: var(--r-sm); padding: 7px 12px; font: 600 12.5px/1 inherit; cursor: pointer; background: #fff; color: var(--ink); text-decoration: none; white-space: nowrap; }
+    .btn-primary { background: var(--blue); color: #fff; border-color: var(--blue); }
+    .btn-navy { background: var(--navy); color: #fff; border-color: var(--navy); }
+    .btn-danger { background: #fef2f2; color: #991b1b; border-color: #fecaca; }
+    .btn-ok { background: #ecfdf5; color: #065f46; border-color: #a7f3d0; }
+    .btn-ghost { background: rgba(255,255,255,.08); color: #fff; border-color: rgba(255,255,255,.16); }
+    .btn-sm { padding: 6px 10px; font-size: 12px; }
+    .wrap { max-width: 1520px; margin: 0 auto; padding: 14px 16px 48px; }
+    .tabs { display: flex; gap: 8px; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; padding: 6px; background: #e2e8f0; border-radius: 16px; margin-bottom: 16px; }
+    .tabs::-webkit-scrollbar { display: none; }
+    .tab { border: 0; background: transparent; color: var(--slate); border-radius: 12px; padding: 9px 18px; font: 700 13px/1 inherit; cursor: pointer; white-space: nowrap; flex: 1; text-align: center; }
+    .tab.active { background: var(--navy); color: #fff; box-shadow: var(--shadow); }
+    .kpis-6 { display: grid; grid-template-columns: repeat(6, minmax(140px, 1fr)); gap: 10px; margin-bottom: 14px; }
+    .kpis-4 { display: grid; grid-template-columns: repeat(4, minmax(180px, 1fr)); gap: 12px; margin-bottom: 14px; }
+    .kpis-2 { display: grid; grid-template-columns: repeat(2, minmax(220px, 1fr)); gap: 12px; margin-bottom: 14px; }
+    @media (max-width: 1200px) { .kpis-6 { grid-template-columns: repeat(3, 1fr); } }
+    @media (max-width: 1024px) { .kpis-4 { grid-template-columns: repeat(2, 1fr); } }
+    .kpi-top { background: #fff; border: 1px solid var(--line); border-radius: var(--r); padding: 14px 16px; box-shadow: var(--shadow); position: relative; overflow: hidden; }
+    .kpi-top::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 3px; background: var(--blue); }
+    .kpi-top.green::before { background: var(--green); }
+    .kpi-top.slate::before { background: var(--slate); }
+    .kpi-top.navy::before { background: var(--navy); }
+    .kpi-top.orange::before { background: var(--orange); }
+    .kpi-top .lbl { font-size: 11px; font-weight: 800; letter-spacing: .04em; color: var(--muted); text-transform: uppercase; }
+    .kpi-top .val { font-size: 26px; font-weight: 800; margin-top: 4px; }
+    .kpi-top .sub { font-size: 12px; color: var(--muted); margin-top: 6px; display: flex; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+    .panel { background: #fff; border: 1px solid var(--line); border-radius: var(--r); padding: 16px; box-shadow: var(--shadow); margin-bottom: 14px; }
+    .panel-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+    .panel-head h2 { margin: 0; font-size: 16px; font-weight: 800; }
+    .panel-head p { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+    .btn-group { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    .controls-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; background: var(--surface-2); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-bottom: 12px; }
+    .controls-left, .controls-right { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .ctrl-box label { display: block; font-size: 10.5px; font-weight: 800; color: var(--slate); text-transform: uppercase; margin-bottom: 3px; }
+    .ctrl-box label span { color: var(--red); }
+    .ctrl { border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; font: 600 12.5px/1.2 inherit; background: #fff; color: var(--ink); width: 100%; }
+    textarea.ctrl.obs-area { width: 100%; min-height: 125px; padding: 11px 13px; line-height: 1.5; resize: vertical; font-size: 13px; }
+    .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; background: #fff; }
+    .seg button { border: 0; background: transparent; padding: 7px 11px; font: 700 12px/1 inherit; color: var(--slate); cursor: pointer; }
+    .seg button.active { background: var(--navy); color: #fff; }
+    .legend-row { display: flex; gap: 16px; flex-wrap: wrap; align-items: center; font-size: 12px; color: var(--slate); margin-bottom: 10px; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; margin-right: 5px; }
+    .dot.blue { background: var(--blue); } .dot.orange { background: var(--orange); } .dot.green { background: var(--green); }
+    .dash-line { width: 14px; border-top: 2px dashed var(--red); display: inline-block; margin-right: 5px; vertical-align: middle; }
+    .chart-box { position: relative; height: 340px; width: 100%; }
+    .chart-box.tall { height: 440px; }
+    .chart-box.expanded { height: 70vh; }
+    .gantt-shell { position: relative; overflow: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--line); border-radius: 12px; max-height: 540px; background: #fff; }
+    .gantt-shell.expanded { max-height: 82vh; }
+    .gantt-table { width: max-content; min-width: 100%; border-collapse: collapse; font-size: 12px; }
+    .gantt-table th { background: var(--navy); color: #fff; padding: 6px 5px; text-align: center; border-right: 1px solid rgba(255,255,255,.12); position: sticky; top: 0; z-index: 10; }
+    .gantt-table th.col-ot { left: 0; z-index: 20; width: 300px; min-width: 300px; text-align: left; padding-left: 12px; }
+    .gantt-table td.col-ot { position: sticky; left: 0; z-index: 5; background: #fff; width: 300px; min-width: 300px; border-right: 1px solid var(--line); padding: 7px 10px; vertical-align: middle; }
+    .gantt-group-row td { background: #f8fafc !important; font-weight: 800; border-bottom: 1px solid var(--line); cursor: pointer; }
+    .gantt-group-bar { height: 12px; background: var(--navy); border-radius: 999px; margin: 4px 0; }
+    .gantt-cell { position: relative; padding: 0; height: 46px; border-right: 1px solid #f1f5f9; border-bottom: 1px solid #f1f5f9; }
+    .gantt-cut-line { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--red); z-index: 8; pointer-events: none; }
+    .gantt-task-bar { position: absolute; top: 10px; height: 26px; border-radius: 7px; overflow: hidden; background: #bfdbfe; display: flex; align-items: center; z-index: 4; cursor: pointer; border: 1px solid rgba(15,23,42,.15); }
+    .gantt-task-bar:hover { filter: brightness(.95); transform: translateY(-1px); }
+    .gantt-task-fill { height: 100%; background: var(--blue); }
+    .gantt-task-fill.orange { background: var(--orange); }
+    .gantt-task-fill.green { background: var(--green); }
+    .gantt-task-label { position: relative; z-index: 5; padding: 0 7px; font-size: 10.5px; font-weight: 800; color: #0f172a; white-space: nowrap; }
+    .filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; }
+    .esp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }
+    .esp-card { border: 1px solid var(--line); border-radius: 10px; padding: 12px; background: var(--surface-2); }
+    .esp-head { display: flex; justify-content: space-between; font-weight: 700; margin-bottom: 6px; }
+    .bar { height: 8px; border-radius: 999px; background: #e2e8f0; overflow: hidden; margin: 6px 0; }
+    .bar > i { display: block; height: 100%; background: var(--blue); border-radius: 999px; }
+    .grid-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 10px; }
+    .tcard { background: #fff; border: 1px solid var(--line); border-radius: 11px; padding: 12px; box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 6px; }
+    .tcard-top { display: flex; justify-content: space-between; gap: 8px; }
+    .tcard-ot { font-weight: 800; font-size: 13px; color: var(--navy); }
+    .obs-note { padding: 9px 11px; border-radius: 8px; background: var(--surface-2); border-left: 3px solid var(--blue); font-size: 12.5px; color: var(--slate); white-space: pre-wrap; word-break: break-word; }
+    .diff-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: 12px; }
+    .diff-box { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: var(--surface-2); }
+    .diff-box.curr { border-color: #bfdbfe; background: #eff6ff; }
+    .alert-note { padding: 10px 12px; border-radius: 10px; background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; font-size: 12.5px; margin-bottom: 10px; }
+    .card-foot { margin-top: auto; padding-top: 8px; border-top: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .badge { display: inline-flex; padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+    .b-ok { background: var(--ok-soft); color: var(--ok); } .b-proc { background: var(--blue-soft); color: var(--blue); }
+    .ev-strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; margin-top: 4px; }
+    .ev-thumb { width: 100%; height: 64px; object-fit: cover; border-radius: 7px; border: 1px solid var(--line); cursor: pointer; background: var(--surface-2); }
+    .ev-card { border: 1px solid var(--line); border-radius: 12px; padding: 12px; background: var(--surface-2); display: flex; flex-direction: column; gap: 8px; }
+    .ev-grid-lg { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+    .ev-img-lg { width: 100%; height: 115px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); cursor: pointer; background: #fff; }
+    .table-wrap { overflow: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--line); border-radius: 12px; }
+    table.data-tbl { width: 100%; border-collapse: collapse; background: #fff; font-size: 12.5px; }
+    table.data-tbl th, table.data-tbl td { padding: 9px 11px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+    table.data-tbl td.obs-col { min-width: 260px; white-space: pre-wrap; word-break: break-word; }
+    table.data-tbl th { background: var(--surface-2); font-size: 11px; font-weight: 800; color: var(--slate); text-transform: uppercase; }
+    .slide-frame-wrap { position: relative; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--navy); }
+    .slide-frame-wrap iframe { width: 100%; height: 500px; border: 0; display: block; }
+    .slide-frame-wrap.expanded iframe { height: 80vh; }
+    .slide-frame-wrap:fullscreen, .slide-frame-wrap:-webkit-full-screen { width: 100vw; height: 100vh; border-radius: 0; }
+    .slide-frame-wrap:fullscreen iframe, .slide-frame-wrap:-webkit-full-screen iframe { width: 100%; height: 100%; }
+    .modal-backdrop { position: fixed; inset: 0; z-index: 80; background: rgba(15,23,42,.58); display: none; align-items: center; justify-content: center; padding: 14px; }
+    .modal-backdrop.open { display: flex; }
+    .modal { width: 100%; max-width: 780px; max-height: 92vh; overflow: auto; -webkit-overflow-scrolling: touch; background: #fff; border-radius: 16px; border: 1px solid var(--line); box-shadow: 0 24px 60px rgba(15,23,42,.35); }
+    .modal-head { padding: 14px 18px; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center; gap: 10px; position: sticky; top: 0; background: #fff; z-index: 5; }
+    .modal-body { padding: 16px 18px; display: grid; gap: 12px; }
+    .modal-foot { padding: 12px 18px; border-top: 1px solid var(--line); display: flex; justify-content: flex-end; gap: 8px; background: var(--surface-2); position: sticky; bottom: 0; z-index: 5; }
+    .field { width: 100%; }
+    .field label { display: block; font-size: 11.5px; font-weight: 800; color: var(--slate); margin-bottom: 4px; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .quick-pcts { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+    .quick-pcts button { border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 8px 4px; font-weight: 800; cursor: pointer; }
+    .quick-pcts button.active { background: var(--blue); color: #fff; border-color: var(--blue); }
+    .toast { position: fixed; right: 16px; bottom: 16px; z-index: 120; background: var(--navy); color: #fff; padding: 10px 14px; border-radius: 10px; font-size: 12.5px; font-weight: 600; opacity: 0; transform: translateY(8px); transition: .2s; pointer-events: none; }
+    .toast.show { opacity: 1; transform: translateY(0); }
+    .hidden { display: none !important; }
+    .admin-only { display: none !important; }
+    body.is-admin .admin-only { display: inline-flex !important; }
+    body.is-admin button.tab.admin-only { display: block !important; }
+    @media print { .topbar, .tabs, .btn, .controls-bar { display: none !important; } body { background: #fff; } }
+
+    @media (max-width: 680px) {
+      .topbar-inner { padding: 8px 10px; gap: 8px; }
+      .brand { width: 100%; margin-right: 0; }
+      .brand h1 { font-size: 13.5px; }
+      .top-actions { width: 100%; gap: 6px; }
+      .top-actions .btn { flex: 1; padding: 7px 8px; font-size: 11.5px; }
+      .status-pill { font-size: 11px; padding: 4px 8px; }
+      .wrap { padding: 10px 10px 36px; }
+      .tabs { padding: 4px; gap: 4px; border-radius: 12px; margin-bottom: 10px; }
+      .tab { flex: 0 0 auto; padding: 8px 12px; font-size: 12px; border-radius: 9px; }
+      .kpis-2, .kpis-4, .kpis-6 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+      .grid-cards, .esp-grid, .filters, .diff-grid { grid-template-columns: 1fr; gap: 8px; }
+      .kpi-top { padding: 10px 11px; border-radius: 12px; }
+      .kpi-top .lbl { font-size: 10px; }
+      .kpi-top .val { font-size: 20px; margin-top: 2px; }
+      .kpi-top .sub { font-size: 10.5px; margin-top: 4px; }
+      .panel { padding: 12px; border-radius: 12px; margin-bottom: 10px; }
+      .panel-head h2 { font-size: 14.5px; }
+      .panel-head .btn-group { width: 100%; }
+      .panel-head .btn-group .btn, .panel-head .btn-group .ctrl { flex: 1; }
+      .controls-bar { padding: 8px; gap: 8px; }
+      .controls-left, .controls-right { width: 100%; }
+      .ctrl-box { flex: 1 1 140px; }
+      .seg { width: 100%; }
+      .seg button { flex: 1; padding: 7px 6px; font-size: 11.5px; }
+      .chart-box { height: 250px; }
+      .chart-box.tall { height: 300px; }
+      .chart-box.expanded { height: 58vh; }
+      .gantt-shell { max-height: 62vh; }
+      .gantt-table th.col-ot, .gantt-table td.col-ot { width: 175px; min-width: 175px; padding: 6px 8px; font-size: 11px; }
+      .slide-frame-wrap iframe { height: 260px; }
+      .modal-backdrop { padding: 0; align-items: flex-end; }
+      .modal { max-height: 94vh; border-radius: 16px 16px 0 0; }
+      .modal-head, .modal-body, .modal-foot { padding: 12px 14px; }
+      .grid-2 { grid-template-columns: 1fr; gap: 8px; }
+      .ctrl, select.ctrl, input.ctrl { font-size: 16px; min-height: 40px; }
+      textarea.ctrl.obs-area { font-size: 16px; min-height: 135px; }
+      .modal-foot .btn { flex: 1; min-height: 42px; }
+      table.data-tbl { font-size: 11.5px; }
+      table.data-tbl td.obs-col { min-width: 190px; }
+      .toast { left: 10px; right: 10px; bottom: 10px; text-align: center; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-badge">PDM</div>
+        <div><h1>Control de Parada de Planta · PDM 2026-2027</h1><small id="origen-label">Conectando con Google Sheets...</small></div>
+      </div>
+      <div class="top-actions">
+        <span id="status-pill" class="status-pill">● Cargando</span>
+        <button class="btn btn-ghost btn-sm" onclick="reloadData(false)">Actualizar</button>
+        <button id="btn-editor-login" class="btn btn-ghost btn-sm" onclick="openEditorLogin()">Editor</button>
+        <button id="btn-editor-logout" class="btn btn-ghost btn-sm admin-only" onclick="logoutEditor()">Salir Editor</button>
+        <button id="btn-sync-origin" class="btn btn-primary btn-sm admin-only" onclick="syncFromSource()">Sincronizar Origen</button>
+        <button id="btn-close-day" class="btn btn-ghost btn-sm admin-only" onclick="openCloseDay()">Cierre del Día</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <nav class="tabs" id="main-tabs">
+      <button class="tab active" data-tab="tasks" onclick="switchTab('tasks')">Actividades</button>
+      <button class="tab" data-tab="providers" onclick="switchTab('providers')">Proveedores</button>
+      <button class="tab" data-tab="gantt" onclick="switchTab('gantt')">Gantt</button>
+      <button class="tab" data-tab="curvas" onclick="switchTab('curvas')">Curva S</button>
+      <button class="tab" data-tab="mtto" onclick="switchTab('mtto')">Procesos / Producción</button>
+      <button class="tab" data-tab="pres" onclick="switchTab('pres')">Presentaciones</button>
+      <button id="tab-admin" class="tab admin-only" data-tab="log" onclick="switchTab('log')">Cambios y Bitácoras</button>
+    </nav>
+
+    <!-- 1. ACTIVIDADES -->
+    <section id="view-tasks">
+      <div class="kpis-2">
+        <div class="kpi-top"><div class="lbl">Avance Global (HH)</div><div id="k-av" class="val">0%</div><div id="k-hh" class="sub"><span>0 / 0 HH</span></div></div>
+        <div class="kpi-top green"><div class="lbl">Total Actividades</div><div id="k-tot" class="val">0</div><div id="k-est" class="sub"><span>0 comp · 0 proc · 0 pend</span></div></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <div><h2>HH Programadas vs. HH Ejecutadas</h2><p id="notify-label">Haz clic en una barra para filtrar la especialidad</p></div>
+          <div class="btn-group"><button id="btn-hh-expand" class="btn btn-sm" onclick="toggleHhExpand()">Ver completo</button></div>
+        </div>
+        <div id="hh-box" class="chart-box"><canvas id="canvas-hh"></canvas></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head"><div><h2>Indicadores por Especialidad</h2></div></div>
+        <div id="esp-cards" class="esp-grid"></div>
+      </div>
+
+      <div class="panel">
+        <div class="filters">
+          <input id="f-q" class="ctrl" placeholder="Buscar OT, equipo, detalle, responsable..." oninput="renderTasks()" />
+          <select id="f-esp" class="ctrl" onchange="renderTasks()">
+            <option value="">Todas las especialidades</option>
+            <option value="Mecánico">Mecánico</option>
+            <option value="Eléctrico">Eléctrico</option>
+            <option value="Instrumentación">Instrumentación</option>
+          </select>
+          <select id="f-grp" class="ctrl" onchange="renderTasks()"><option value="">Todos los grupos</option></select>
+          <input id="f-corte" type="date" class="ctrl" onchange="renderAllCharts()" title="Fecha de corte" />
+        </div>
+      </div>
+
+      <div class="controls-bar">
+        <div id="tasks-count" class="small">0 actividades</div>
+        <div class="seg">
+          <button id="v-cards" class="active" onclick="setTaskView('cards')">Tarjetas</button>
+          <button id="v-table" onclick="setTaskView('table')">Tabla</button>
+        </div>
+      </div>
+
+      <div id="cards-tasks" class="grid-cards"></div>
+      <div id="table-tasks" class="table-wrap hidden">
+        <table class="data-tbl">
+          <thead><tr><th>ID / OT</th><th>Especialidad</th><th>Planta / Grupo</th><th>Equipo / Detalle</th><th>Inicio - Fin</th><th>HH Prog/Ejec</th><th>Avance</th><th>Atendido por</th><th>Observación</th><th>Evidencias</th><th>Acción</th></tr></thead>
+          <tbody id="tbody-tasks"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 2. PROVEEDORES -->
+    <section id="view-providers" class="hidden">
+      <div class="kpis-4">
+        <div class="kpi-top"><div class="lbl">Total Proveedores</div><div id="pv-tot" class="val">0</div><div class="sub"><span>PDM-2026</span></div></div>
+        <div class="kpi-top green"><div class="lbl">Completados</div><div id="pv-ok" class="val">0</div><div class="sub"><span id="pv-pct">0% avance</span></div></div>
+        <div class="kpi-top slate"><div class="lbl">En Proceso</div><div id="pv-proc" class="val">0</div><div class="sub"><span>En ejecución</span></div></div>
+        <div class="kpi-top navy"><div class="lbl">Pendientes</div><div id="pv-pend" class="val">0</div><div class="sub"><span>Por iniciar</span></div></div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><div><h2>Proveedores PDM-2026</h2></div><button class="btn btn-sm" onclick="syncProviders()">Sincronizar Proveedores</button></div>
+        <div class="filters" style="margin-bottom:10px">
+          <input id="p-q" class="ctrl" placeholder="Buscar proveedor o trabajo..." oninput="renderProviders()" />
+          <select id="p-area" class="ctrl" onchange="renderProviders()"><option value="">Todas las áreas</option><option value="Mecánica">Mecánica</option><option value="Instrumentación">Instrumentación</option></select>
+          <select id="p-est" class="ctrl" onchange="renderProviders()"><option value="">Todos los estatus</option><option value="Pendiente">Pendiente</option><option value="En Proceso">En Proceso</option><option value="Completado">Completado</option></select>
+        </div>
+        <div class="table-wrap"><table class="data-tbl"><thead><tr><th>Área</th><th>Trabajo</th><th>Proveedor</th><th>Estatus</th><th>Comentarios</th><th>Acción</th></tr></thead><tbody id="tbody-prov"></tbody></table></div>
+      </div>
+    </section>
+
+    <!-- 3. GANTT -->
+    <section id="view-gantt" class="hidden">
+      <div class="panel">
+        <div class="panel-head">
+          <div><h2>Cronograma Ejecutivo — Diagrama de Gantt</h2><p id="gantt-subtitle">Haz clic en cualquier barra para editar avance y HH al instante</p></div>
+          <div class="btn-group">
+            <button id="btn-g-exp" class="btn btn-sm" onclick="toggleGanttExpand()">Expandir</button>
+            <button id="btn-g-col" class="btn btn-sm" onclick="toggleGanttCollapse()">Colapsar</button>
+            <button class="btn btn-sm" onclick="toggleGanttExpand()">Ver completo</button>
+            <button class="btn btn-navy btn-sm" onclick="window.print()">PDF</button>
+          </div>
+        </div>
+        <div class="controls-bar">
+          <div class="controls-left">
+            <div class="ctrl-box"><label>AGRUPAR POR</label><select id="g-group" class="ctrl" onchange="renderGantt()"><option value="Especialidad">Especialidad</option><option value="Planta">Planta</option><option value="Grupo">Grupo</option></select></div>
+            <div class="ctrl-box"><label>ORDENAR</label><select id="g-sort" class="ctrl" onchange="renderGantt()"><option value="Inicio">Inicio</option><option value="OT">OT</option><option value="Avance">Avance</option></select></div>
+            <div class="ctrl-box"><label>CORTE <span id="g-corte-lbl">(30/12/2026)</span></label><input id="g-corte" type="date" class="ctrl" onchange="syncCorte('g-corte')" /></div>
+          </div>
+          <div class="controls-right">
+            <div class="seg"><button id="gz-fit" class="active" onclick="setGanttZoom('fit')">Ajustar</button><button id="gz-week" onclick="setGanttZoom('week')">Semana</button><button id="gz-day" onclick="setGanttZoom('day')">Día</button></div>
+            <button class="btn btn-sm" onclick="scrollGanttToCut()">Ir a Corte</button>
+          </div>
+        </div>
+        <div class="legend-row">
+          <span><i class="dot blue"></i>Mecánico</span><span><i class="dot orange"></i>Eléctrico</span><span><i class="dot green"></i>Instrumentación</span><span><i class="dash-line"></i>Línea de Corte</span>
+        </div>
+        <div id="gantt-shell" class="gantt-shell"><table id="gantt-table" class="gantt-table"></table></div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><div><h2>Indicadores del Cronograma</h2></div></div>
+        <div id="gantt-kpis" class="kpis-4"></div>
+        <div id="gantt-esp" class="esp-grid"></div>
+      </div>
+    </section>
+
+    <!-- 4. CURVA S -->
+    <section id="view-curvas" class="hidden">
+      <div class="kpis-4">
+        <div class="kpi-top"><div class="lbl">PLANIFICADO AL CORTE</div><div id="cs-plan" class="val">0,0%</div><div class="sub"><span id="cs-hh-plan">0,0 HH</span><span id="cs-corte-txt">30/12/2026</span></div></div>
+        <div class="kpi-top green"><div class="lbl">REAL EJECUTADO</div><div id="cs-real" class="val">0,0%</div><div class="sub"><span id="cs-hh-real">0,0 / 0,0 HH</span><span id="cs-act-txt">0 act.</span></div></div>
+        <div class="kpi-top slate"><div class="lbl">DESVIACIÓN</div><div id="cs-var" class="val">0,0 pts</div><div class="sub"><span id="cs-hh-var">0,0 HH</span></div></div>
+        <div class="kpi-top navy"><div class="lbl">HH FALTANTES</div><div id="cs-rem-hh" class="val">0,0 HH</div><div class="sub"><span id="cs-rem-pct">0,0%</span></div></div>
+      </div>
+      <div class="panel">
+        <div class="panel-head">
+          <div><h2>Curva S — Avance Programado vs. Real Acumulado</h2></div>
+          <div class="btn-group">
+            <button class="btn btn-sm" onclick="toggleCurvaExpand()">Ver completo</button>
+            <button class="btn btn-sm" onclick="exportCurvaPNG()">PNG</button>
+            <button class="btn btn-navy btn-sm" onclick="window.print()">PDF</button>
+          </div>
+        </div>
+        <div class="controls-bar">
+          <div class="controls-left">
+            <div class="ctrl-box"><label>CORTE <span id="cs-corte-lbl">(30/12/2026)</span></label><input id="cs-corte" type="date" class="ctrl" onchange="syncCorte('cs-corte')" /></div>
+            <div class="seg"><button id="cm-pct" class="active" onclick="setCurvaMode('pct')">% Acum.</button><button id="cm-hh" onclick="setCurvaMode('hh')">HH Acum.</button></div>
+            <div class="seg"><button id="cd-work" class="active" onclick="setCurvaCalendar('work')">Lun–Vie</button><button id="cd-all" onclick="setCurvaCalendar('all')">Calendario</button></div>
+          </div>
+          <div class="controls-right"><label class="btn btn-sm" style="cursor:pointer"><input id="cs-show-bars" type="checkbox" checked onchange="renderCurvaS()" /> HH plan / día</label></div>
+        </div>
+        <div id="curva-box" class="chart-box tall"><canvas id="canvas-curva-s"></canvas></div>
+        <div class="table-wrap" style="margin-top:14px">
+          <table class="data-tbl">
+            <thead><tr><th>ESPECIALIDAD</th><th>ACT.</th><th>HH EJEC/PROG</th><th>PLAN</th><th>REAL</th><th>DESV.</th><th>ESTATUS</th></tr></thead>
+            <tbody id="tbody-curva-esp"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. PROCESOS / PRODUCCIÓN -->
+    <section id="view-mtto" class="hidden">
+      <div class="kpis-6">
+        <div class="kpi-top navy"><div class="lbl">Total Actividades</div><div id="mt-tot" class="val">0</div><div class="sub"><span>Procesos / Prod.</span></div></div>
+        <div class="kpi-top"><div class="lbl">Atendidas</div><div id="mt-att" class="val">0</div><div class="sub"><span>Proc. + Comp.</span></div></div>
+        <div class="kpi-top orange"><div class="lbl">En Proceso</div><div id="mt-proc" class="val">0</div><div class="sub"><span>En ejecución</span></div></div>
+        <div class="kpi-top green"><div class="lbl">Completadas</div><div id="mt-comp" class="val">0</div><div class="sub"><span>Finalizadas</span></div></div>
+        <div class="kpi-top slate"><div class="lbl">Pendientes</div><div id="mt-pend" class="val">0</div><div class="sub"><span>Sin iniciar</span></div></div>
+        <div class="kpi-top green"><div class="lbl">% de Avance</div><div id="mt-pct" class="val">0%</div><div class="sub"><span>Sobre total</span></div></div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><div><h2>Procesos / Producción (Mecánico, Eléctrico e Instrumentación)</h2></div><button class="btn btn-sm" onclick="syncMtto()">Sincronizar Procesos / Producción</button></div>
+        <div class="filters" style="margin-bottom:10px">
+          <input id="m-q" class="ctrl" placeholder="Buscar OT, equipo, descripción..." oninput="renderMtto()" />
+          <select id="m-area" class="ctrl" onchange="renderMtto()"><option value="">Todas las áreas</option><option value="Mecánico">Mecánico</option><option value="Eléctrico">Eléctrico</option><option value="Instrumentación">Instrumentación</option></select>
+          <select id="m-est" class="ctrl" onchange="renderMtto()"><option value="">Todos los estatus</option><option value="Pendiente">Pendiente</option><option value="En Proceso">En Proceso</option><option value="Completado">Completado</option></select>
+        </div>
+        <div class="table-wrap"><table class="data-tbl"><thead><tr><th>Área</th><th>OT</th><th>Equipo / Descripción</th><th>Estatus</th><th>Comentarios</th><th>Acción</th></tr></thead><tbody id="tbody-mtto"></tbody></table></div>
+      </div>
+    </section>
+
+    <!-- 6. PRESENTACIONES -->
+    <section id="view-pres" class="hidden">
+      <div class="panel">
+        <div class="panel-head">
+          <div><h2>Presentación Google Slides</h2></div>
+          <div class="btn-group">
+            <select id="pr-area" class="ctrl" onchange="onPresAreaChange()"><option value="">Todas las especialidades</option><option value="Mecánico">Mecánico</option><option value="Eléctrico">Eléctrico</option><option value="Instrumentación">Instrumentación</option></select>
+            <button id="btn-expand-slide" class="btn btn-sm" onclick="toggleSlideExpand()">Expandir</button>
+            <button class="btn btn-sm" onclick="fullscreenSlide()">Pantalla Completa</button>
+            <a id="pr-external-link" class="btn btn-sm" target="_blank" href="https://docs.google.com/presentation/d/1mRIhI2g0iURX4vjKgrmRXLM68Q_aXGqp6x_oIY3VWyU/edit?slide=id.p#slide=id.p">Abrir en Slides</a>
+            <button id="btn-clear-slides" class="btn btn-sm admin-only" onclick="clearSlidesOnlyCoverAndEnd()">Limpiar Slides (solo inicio y fin)</button>
+            <button id="btn-restore-origin" class="btn btn-danger btn-sm admin-only" onclick="restoreOriginAndClean()">Restaurar origen y limpiar</button>
+          </div>
+        </div>
+        <div id="slide-error-box" class="alert-note hidden"></div>
+        <div id="slide-wrap" class="slide-frame-wrap" tabindex="0"><iframe id="slide-iframe" src="https://docs.google.com/presentation/d/1mRIhI2g0iURX4vjKgrmRXLM68Q_aXGqp6x_oIY3VWyU/embed?start=false&loop=false&delayms=3000" allowfullscreen></iframe></div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><div><h2>Galería de Evidencias por Actividad</h2><p>Fotos cargadas desde la web, agrupadas por OT y especialidad (clic para ampliar)</p></div></div>
+        <div id="evidencias-gallery" class="grid-cards"></div>
+      </div>
+      <div class="panel"><div class="panel-head"><div><h2>Historial de Presentaciones Generadas</h2></div></div><div id="list-pres" class="grid-cards"></div></div>
+    </section>
+
+    <!-- 7. CAMBIOS, BITÁCORA Y CIERRES (SOLO ADMIN) -->
+    <section id="view-log" class="hidden">
+      <div class="panel">
+        <div class="panel-head">
+          <div><h2>Revisión de Cambios Realizados (Solo Administrador)</h2><p id="changes-summary">Compara el estado original contra el actual; puedes dejar el cambio o revertirlo.</p></div>
+          <div class="btn-group">
+            <button id="btn-revert-all" class="btn btn-danger btn-sm admin-only" onclick="revertAllChanges()">Revertir todos a original</button>
+          </div>
+        </div>
+        <div id="changes-list" class="grid-cards"></div>
+      </div>
+      <div class="panel"><div class="panel-head"><div><h2>Cierres Diarios</h2></div></div><div class="table-wrap"><table class="data-tbl"><thead><tr><th>Fecha</th><th>Total</th><th>HH Prog</th><th>HH Ejec</th><th>Avance</th><th>Comp</th><th>Notas</th></tr></thead><tbody id="tbody-cierres"></tbody></table></div></div>
+      <div class="panel"><div class="panel-head"><div><h2>Bitácora Diaria</h2></div></div><div class="table-wrap"><table class="data-tbl"><thead><tr><th>Fecha/Hora</th><th>OT</th><th>Especialidad</th><th>Planta</th><th>Avance</th><th>Estatus</th><th>Observación</th></tr></thead><tbody id="tbody-log"></tbody></table></div></div>
+    </section>
+  </main>
+
+  <!-- MODALES -->
+  <div id="modal-editor-login" class="modal-backdrop" onclick="if(event.target===this)closeModal('modal-editor-login')">
+    <div class="modal" style="max-width:420px">
+      <div class="modal-head"><strong>Acceso Editor Autorizado</strong><button class="btn btn-sm" onclick="closeModal('modal-editor-login')">✕</button></div>
+      <div class="modal-body">
+        <div class="field"><label>Clave / PIN de Editor</label><input id="ed-pin-input" type="password" class="ctrl" placeholder="Ingresa tu PIN" onkeydown="if(event.key==='Enter')submitEditorLogin()" /></div>
+        <div class="small">Si tu sesión de Google ya coincide con <code>adeleon@alfonzorivas.com</code>, se habilita automáticamente.</div>
+      </div>
+      <div class="modal-foot"><button class="btn" onclick="closeModal('modal-editor-login')">Cancelar</button><button class="btn btn-primary" onclick="submitEditorLogin()">Entrar</button></div>
+    </div>
+  </div>
+
+  <div id="modal-photo" class="modal-backdrop" onclick="if(event.target===this)closeModal('modal-photo')">
+    <div class="modal">
+      <div class="modal-head"><strong id="ph-title">Evidencia</strong><button class="btn btn-sm" onclick="closeModal('modal-photo')">✕</button></div>
+      <div class="modal-body" style="text-align:center">
+        <img id="ph-img" src="" alt="Evidencia" style="max-width:100%;max-height:70vh;object-fit:contain;border-radius:10px" />
+      </div>
+    </div>
+  </div>
+
+  <div id="modal-edit" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-head">
+        <div><strong id="ed-title">OT · Especialidad</strong><div id="ed-sub" class="small"></div></div>
+        <button class="btn btn-sm" onclick="closeModal('modal-edit')">✕</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="ed-row" /><input type="hidden" id="ed-id" /><input type="hidden" id="ed-hhprog" />
+        <div class="grid-2">
+          <div class="field"><label>% Avance (0–100)</label><input id="ed-av" type="number" min="0" max="100" class="ctrl" oninput="onAvanceInput()" /></div>
+          <div class="field"><label>HH Ejecutadas (Auto)</label><input id="ed-hhejec" type="text" class="ctrl" readonly /></div>
+        </div>
+        <input id="ed-slider" type="range" min="0" max="100" step="1" value="0" oninput="onAvanceSlider()" style="width:100%" />
+        <div class="quick-pcts">
+          <button type="button" data-q="0" onclick="setQuickPct(0)">0%</button>
+          <button type="button" data-q="25" onclick="setQuickPct(25)">25%</button>
+          <button type="button" data-q="50" onclick="setQuickPct(50)">50%</button>
+          <button type="button" data-q="75" onclick="setQuickPct(75)">75%</button>
+          <button type="button" data-q="100" onclick="setQuickPct(100)">100%</button>
+        </div>
+        <div class="grid-2">
+          <div class="field"><label>Estatus</label><select id="ed-est" class="ctrl"><option value="Pendiente">Pendiente</option><option value="En Proceso">En Proceso</option><option value="Completado">Completado</option></select></div>
+          <div class="field"><label>Fecha de Corte</label><input id="ed-corte" type="date" class="ctrl" /></div>
+        </div>
+        <div class="field"><label>Nombres y Apellidos</label><input id="ed-atendido" class="ctrl" placeholder="Ej. Juan Pérez, María Gómez" /></div>
+        <div class="field"><label>Observación (opcional)</label><textarea id="ed-obs" rows="5" class="ctrl obs-area" placeholder=""></textarea></div>
+        <div class="field"><label>Evidencia fotográfica (requerida para entrar a Slides)</label><input id="ed-photo" type="file" accept="image/*" class="ctrl" /></div>
+        <button class="btn btn-navy btn-sm" type="button" onclick="startJornadaFromEdit()">Iniciar Jornada con esta OT</button>
+      </div>
+      <div class="modal-foot"><button class="btn" onclick="closeModal('modal-edit')">Cancelar</button><button class="btn btn-primary" onclick="saveTask()">Guardar</button></div>
+    </div>
+  </div>
+
+  <div id="modal-mtto" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-head"><strong id="mt-title">Editar Procesos / Producción</strong><button class="btn btn-sm" onclick="closeModal('modal-mtto')">✕</button></div>
+      <div class="modal-body">
+        <input type="hidden" id="mt-row" />
+        <div class="field"><label>Estatus</label><select id="mt-est" class="ctrl"><option value="Pendiente">Pendiente</option><option value="En Proceso">En Proceso</option><option value="Completado">Completado</option></select></div>
+        <div class="field"><label>Comentarios / Observaciones</label><textarea id="mt-com" rows="5" class="ctrl obs-area" placeholder=""></textarea></div>
+      </div>
+      <div class="modal-foot"><button class="btn" onclick="closeModal('modal-mtto')">Cancelar</button><button class="btn btn-primary" onclick="saveMtto()">Guardar</button></div>
+    </div>
+  </div>
+
+  <div id="modal-prov" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-head"><strong id="pv-title">Editar Proveedor</strong><button class="btn btn-sm" onclick="closeModal('modal-prov')">✕</button></div>
+      <div class="modal-body">
+        <input type="hidden" id="pv-row" />
+        <div class="field"><label>Estatus</label><select id="pv-est" class="ctrl"><option value="Pendiente">Pendiente</option><option value="En Proceso">En Proceso</option><option value="Completado">Completado</option></select></div>
+        <div class="field"><label>Comentarios / Observaciones</label><textarea id="pv-com" rows="5" class="ctrl obs-area" placeholder=""></textarea></div>
+      </div>
+      <div class="modal-foot"><button class="btn" onclick="closeModal('modal-prov')">Cancelar</button><button class="btn btn-primary" onclick="saveProv()">Guardar</button></div>
+    </div>
+  </div>
+
+  <div id="modal-close-day" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-head"><strong>Registrar Cierre del Día</strong><button class="btn btn-sm" onclick="closeModal('modal-close-day')">✕</button></div>
+      <div class="modal-body">
+        <div class="field"><label>Fecha de Corte</label><input id="cd-date" type="date" class="ctrl" /></div>
+        <div class="field"><label>Notas / Observaciones del Cierre</label><textarea id="cd-notes" rows="5" class="ctrl obs-area" placeholder=""></textarea></div>
+      </div>
+      <div class="modal-foot"><button class="btn" onclick="closeModal('modal-close-day')">Cancelar</button><button class="btn btn-primary" onclick="saveCloseDay()">Guardar Cierre</button></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    const MASTER_SLIDES_ID = '1mRIhI2g0iURX4vjKgrmRXLM68Q_aXGqp6x_oIY3VWyU';
+    const DEFAULT_SLIDES_URL = 'https://docs.google.com/presentation/d/' + MASTER_SLIDES_ID + '/edit?slide=id.p#slide=id.p';
+    const ADMIN_TOKEN_KEY = 'PDM_ADMIN_TOKEN_V1';
+    const STATE = {
+      isAdmin: false,
+      adminToken: '',
+      tasks: [], mtto: [], proveedores: [], presentaciones: [], cambios: [], bitacora: [], cierres: [], curvaS: [],
+      resumen: null, resumenProveedores: null, resumenMtto: null, taskView: 'cards', activeSlideUrl: DEFAULT_SLIDES_URL,
+      ganttZoom: 'fit', ganttCollapsed: false, curvaMode: 'pct', curvaCal: 'work',
+      hhChart: null, curvaChart: null
+    };
+
+    function readStoredAdminToken() {
+      try { return sessionStorage.getItem(ADMIN_TOKEN_KEY) || ''; } catch (e) { return ''; }
+    }
+    function writeStoredAdminToken(tok) {
+      STATE.adminToken = tok || '';
+      try {
+        if (tok) sessionStorage.setItem(ADMIN_TOKEN_KEY, tok);
+        else sessionStorage.removeItem(ADMIN_TOKEN_KEY);
+      } catch (e) {}
+    }
+
+    function esc(s) { return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+    function fmtNum(n) { return (Number(n) || 0).toLocaleString('es-VE', { minimumFractionDigits: 1, maximumFractionDigits: 1 }); }
+    function toast(msg) { const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 3200); }
+    function setStatus(txt, cls) { const el = document.getElementById('status-pill'); el.textContent = txt; el.className = 'status-pill ' + (cls || ''); }
+    function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+    function openPhotoModal(title, url) {
+      document.getElementById('ph-title').textContent = title || 'Evidencia';
+      document.getElementById('ph-img').src = url || '';
+      document.getElementById('modal-photo').classList.add('open');
+    }
+
+    function openEditorLogin() {
+      document.getElementById('ed-pin-input').value = '';
+      document.getElementById('modal-editor-login').classList.add('open');
+      setTimeout(() => document.getElementById('ed-pin-input').focus(), 80);
+    }
+
+    function submitEditorLogin() {
+      const pin = document.getElementById('ed-pin-input').value || '';
+      if (!pin.trim()) { toast('Ingresa tu PIN'); return; }
+      setStatus('● Verificando...', '');
+      google.script.run.withSuccessHandler(res => {
+        if (res && res.ok && res.isAdmin) {
+          closeModal('modal-editor-login');
+          if (res.adminToken) writeStoredAdminToken(res.adminToken);
+          applyPayload(res);
+          toast('Modo editor activado');
+        } else {
+          setStatus('● ' + STATE.tasks.length + ' act. al día', 'ok');
+          toast((res && res.error) || 'Clave inválida');
+        }
+      }).iniciarSesionEditor(pin);
+    }
+
+    function logoutEditor() {
+      const tok = STATE.adminToken || readStoredAdminToken();
+      writeStoredAdminToken('');
+      google.script.run.withSuccessHandler(res => {
+        if (res && res.ok) applyPayload(res);
+        toast('Sesión de editor cerrada');
+      }).cerrarSesionEditor(tok);
+    }
+
+    function applyAdminVisibility() {
+      const show = Boolean(STATE.isAdmin);
+      document.body.classList.toggle('is-admin', show);
+      const loginBtn = document.getElementById('btn-editor-login');
+      if (loginBtn) loginBtn.classList.toggle('hidden', show);
+      if (!show) {
+        STATE.cambios = [];
+        STATE.bitacora = [];
+        STATE.cierres = [];
+        document.getElementById('changes-list').innerHTML = '';
+        document.getElementById('tbody-cierres').innerHTML = '';
+        document.getElementById('tbody-log').innerHTML = '';
+        if (!document.getElementById('view-log').classList.contains('hidden')) {
+          switchTab('tasks');
+        }
+      }
+    }
+
+    function switchTab(tab) {
+      if (tab === 'log' && !STATE.isAdmin) { toast('Solo disponible para editor autorizado'); return; }
+      document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+      ['tasks','providers','gantt','curvas','mtto','pres','log'].forEach(v => document.getElementById('view-' + v).classList.toggle('hidden', v !== tab));
+      if (tab === 'tasks') renderHhChart();
+      if (tab === 'gantt') renderGantt();
+      if (tab === 'curvas') renderCurvaS();
+      if (tab === 'mtto') renderMtto();
+      if (tab === 'pres') { renderPresentaciones(); renderEvidenciasGallery(); setActiveSlide(STATE.activeSlideUrl); }
+      if (tab === 'log' && STATE.isAdmin) { renderCambios(); renderLog(); }
+    }
+
+    function onPresAreaChange() {
+      renderEvidenciasGallery();
+      setActiveSlide(STATE.activeSlideUrl);
+    }
+
+    function clearSlidesOnlyCoverAndEnd() {
+      if (!STATE.isAdmin) { toast('Acción restringida'); return; }
+      setStatus('● Limpiando Slides...', '');
+      google.script.run.withSuccessHandler(res => {
+        if (res && res.ok) {
+          if (res.presentaciones) STATE.presentaciones = res.presentaciones;
+          setSlideErrorBanner(res.slideError || '');
+          setActiveSlide(res.templateSlidesUrl || DEFAULT_SLIDES_URL);
+          renderPresentaciones();
+          toast('Slides limpiado: solo inicio y final');
+        } else {
+          toast((res && res.error) || 'No se pudo limpiar Slides');
+        }
+        setStatus('● ' + STATE.tasks.length + ' act. al día', 'ok');
+      }).limpiarPresentacionMaestraSoloPortadaYFinal(STATE.adminToken);
+    }
+
+    function getCorteDateStr() { return document.getElementById('f-corte').value || document.getElementById('g-corte').value || document.getElementById('cs-corte').value || '2026-12-30'; }
+    function syncCorte(sourceId) {
+      const val = document.getElementById(sourceId).value;
+      ['f-corte','g-corte','cs-corte'].forEach(id => { const el = document.getElementById(id); if (el) el.value = val; });
+      const p = val.split('-'), dmy = p.length === 3 ? (p[2] + '/' + p[1] + '/' + p[0]) : val;
+      document.getElementById('g-corte-lbl').textContent = '(' + dmy + ')';
+      document.getElementById('cs-corte-lbl').textContent = '(' + dmy + ')';
+      document.getElementById('cs-corte-txt').textContent = dmy;
+      renderAllCharts();
+    }
+    function renderAllCharts() { renderHhChart(); renderGantt(); renderCurvaS(); }
+
+    function setTaskView(v) {
+      STATE.taskView = v;
+      document.getElementById('v-cards').classList.toggle('active', v === 'cards');
+      document.getElementById('v-table').classList.toggle('active', v === 'table');
+      document.getElementById('cards-tasks').classList.toggle('hidden', v !== 'cards');
+      document.getElementById('table-tasks').classList.toggle('hidden', v !== 'table');
+      renderTasks();
+    }
+
+    function toEmbedSlidesUrl(url) {
+      const m = String(url || '').match(/\/d\/([a-zA-Z0-9_-]+)/);
+      const id = m ? m[1] : MASTER_SLIDES_ID;
+      return 'https://docs.google.com/presentation/d/' + id + '/embed?start=false&loop=false&delayms=3000&rm=minimal&t=' + Date.now();
+    }
+    function setActiveSlide(url) {
+      STATE.activeSlideUrl = url || DEFAULT_SLIDES_URL;
+      document.getElementById('slide-iframe').src = toEmbedSlidesUrl(STATE.activeSlideUrl);
+      document.getElementById('pr-external-link').href = STATE.activeSlideUrl;
+    }
+    function setSlideErrorBanner(msg) {
+      const box = document.getElementById('slide-error-box');
+      if (!msg) { box.classList.add('hidden'); box.textContent = ''; return; }
+      box.classList.remove('hidden');
+      box.textContent = 'Aviso de sincronización con Google Slides: ' + msg;
+    }
+    function toggleSlideExpand() { const wrap = document.getElementById('slide-wrap'), exp = wrap.classList.toggle('expanded'); document.getElementById('btn-expand-slide').textContent = exp ? 'Reducir' : 'Expandir'; }
+    function fullscreenSlide() {
+      const wrap = document.getElementById('slide-wrap');
+      const iframe = document.getElementById('slide-iframe');
+      const req = wrap.requestFullscreen || wrap.webkitRequestFullscreen || wrap.msRequestFullscreen;
+      if (req) req.call(wrap);
+      else if (iframe && iframe.requestFullscreen) iframe.requestFullscreen();
+      setTimeout(() => { try { wrap.focus(); if (iframe) iframe.focus(); } catch (e) {} }, 150);
+    }
+
+    document.addEventListener('keydown', e => {
+      const wrap = document.getElementById('slide-wrap');
+      const iframe = document.getElementById('slide-iframe');
+      const isFs = document.fullscreenElement === wrap || document.webkitFullscreenElement === wrap;
+      if (!isFs || !iframe || !iframe.contentWindow) return;
+      if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') {
+        e.preventDefault();
+        try { iframe.contentWindow.postMessage('next', '*'); } catch (err) {}
+      } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+        e.preventDefault();
+        try { iframe.contentWindow.postMessage('prev', '*'); } catch (err) {}
+      }
+    });
+
+    function applyPayload(res) {
+      if (!res || !res.ok) { setStatus('● Error', 'err'); return; }
+      STATE.isAdmin = Boolean(res.isAdmin);
+      if (res.adminToken) writeStoredAdminToken(res.adminToken);
+      applyAdminVisibility();
+
+      STATE.tasks = res.tasks || []; STATE.mtto = res.mtto || []; STATE.proveedores = res.proveedores || [];
+      STATE.presentaciones = res.presentaciones || [];
+      STATE.cambios = STATE.isAdmin ? (res.cambios || []) : [];
+      STATE.bitacora = STATE.isAdmin ? (res.bitacora || []) : [];
+      STATE.cierres = STATE.isAdmin ? (res.cierres || []) : [];
+      STATE.curvaS = res.curvaS || []; STATE.resumen = res.resumen || null; STATE.resumenProveedores = res.resumenProveedores || null;
+      STATE.resumenMtto = res.resumenMtto || null;
+      document.getElementById('origen-label').textContent = res.origen || 'Conectado';
+      document.getElementById('notify-label').textContent = 'Haz clic en una barra para filtrar la especialidad' + (STATE.isAdmin && (res.notifyEmails || []).length ? (' · Alertas: ' + res.notifyEmails.join(', ')) : '');
+      const corteInit = res.serverDate || '2026-12-30';
+      if (!document.getElementById('f-corte').value) {
+        ['f-corte','g-corte','cs-corte'].forEach(id => { const el = document.getElementById(id); if (el) el.value = corteInit; });
+        const p = corteInit.split('-'), dmy = p.length === 3 ? (p[2] + '/' + p[1] + '/' + p[0]) : corteInit;
+        document.getElementById('g-corte-lbl').textContent = '(' + dmy + ')';
+        document.getElementById('cs-corte-lbl').textContent = '(' + dmy + ')';
+        document.getElementById('cs-corte-txt').textContent = dmy;
+      }
+      setStatus('● ' + STATE.tasks.length + ' act. al día', 'ok');
+      const grpSel = document.getElementById('f-grp'), prevGrp = grpSel.value;
+      grpSel.innerHTML = '<option value="">Todos los grupos</option>' + ((res.filters && res.filters.grupos) || []).map(g => '<option value="' + esc(g) + '">' + esc(g) + '</option>').join('');
+      grpSel.value = prevGrp;
+      setActiveSlide(res.templateSlidesUrl || DEFAULT_SLIDES_URL);
+      renderKPIs(); renderEsp(); renderHhChart(); renderGantt(); renderCurvaS(); renderTasks(); renderMtto(); renderProviders(); renderPresentaciones(); renderEvidenciasGallery();
+      if (STATE.isAdmin) { renderCambios(); renderLog(); }
+    }
+
+    function reloadData(forceSync) {
+      if (forceSync && !STATE.isAdmin) { toast('Acción restringida'); return; }
+      setStatus(forceSync ? '● Sincronizando...' : '● Actualizando...', '');
+      const tok = STATE.adminToken || readStoredAdminToken();
+      if (forceSync) {
+        google.script.run.withSuccessHandler(res => {
+          if (res && res.ok === false) {
+            setStatus('● ' + STATE.tasks.length + ' act. al día', 'ok');
+            toast(res.error || 'Acción restringida');
+            return;
+          }
+          applyPayload(res);
+        }).sincronizarDesdeOrigen(tok);
+      } else {
+        google.script.run.withSuccessHandler(applyPayload).getInitialData({ adminToken: tok });
+      }
+    }
+    function syncFromSource() { reloadData(true); }
+    function syncMtto() { google.script.run.withSuccessHandler(r => { if (r && r.ok) { STATE.mtto = r.mtto || []; STATE.resumenMtto = r.resumenMtto || null; renderMtto(); toast('Procesos / Producción sincronizado'); } }).sincronizarMttoDesdeOrigen(); }
+    function syncProviders() { google.script.run.withSuccessHandler(r => { if (r && r.ok) { STATE.proveedores = r.proveedores || []; STATE.resumenProveedores = r.resumen || null; renderProviders(); toast('Proveedores sincronizados'); } }).sincronizarProveedoresDesdeOrigen(); }
+
+    function restoreOriginAndClean() {
+      if (!STATE.isAdmin) { toast('Acción restringida'); return; }
+      const ok = confirm('¿Restaurar Actividades, Proveedores y Procesos/Producción a los datos originales del origen y limpiar el historial de cambios de Slides?');
+      if (!ok) return;
+      setStatus('● Restaurando origen...', '');
+      google.script.run.withSuccessHandler(res => {
+        if (res && res.ok) {
+          applyPayload(res);
+          setSlideErrorBanner(res.slideError || '');
+          toast('Origen restaurado e historial de Slides limpiado');
+        } else {
+          setStatus('● Error', 'err');
+          toast((res && res.error) || 'No se pudo restaurar el origen');
+        }
+      }).restaurarDatosOriginalesDesdeOrigen(STATE.adminToken);
+    }
+
+    function confirmChange(taskId) {
+      if (!STATE.isAdmin) return;
+      google.script.run.withSuccessHandler(res => {
+        if (res && res.ok) {
+          STATE.cambios = res.cambios || [];
+          renderCambios();
+          toast('Cambio dejado como vigente');
+        }
+      }).confirmarCambioActividad(taskId, STATE.adminToken);
+    }
+
+    function revertChange(taskId) {
+      if (!STATE.isAdmin) return;
+      setStatus('● Revirtiendo...', '');
+      google.script.run.withSuccessHandler(res => {
+        if (res && res.ok) {
+          applyPayload(res);
+          toast('Actividad revertida a su estado original');
+        } else {
+          toast((res && res.error) || 'No se pudo revertir');
+        }
+      }).revertirCambioActividad(taskId, STATE.adminToken);
+    }
+
+    function revertAllChanges() {
+      if (!STATE.isAdmin) return;
+      if (!confirm('¿Revertir TODAS las actividades modificadas a su estado original?')) return;
+      setStatus('● Revirtiendo todo...', '');
+      google.script.run.withSuccessHandler(res => {
+        if (res && res.ok) {
+          applyPayload(res);
+          toast('Todos los cambios fueron revertidos');
+        }
+      }).revertirTodosLosCambios(STATE.adminToken);
+    }
+
+    function renderCambios() {
+      const box = document.getElementById('changes-list');
+      const sum = document.getElementById('changes-summary');
+      if (!STATE.isAdmin) { box.innerHTML = ''; return; }
+      const list = STATE.cambios || [];
+      sum.textContent = list.length + ' actividad(es) con cambios respecto al estado original.';
+      if (!list.length) {
+        box.innerHTML = '<div class="small">No hay cambios pendientes de revisión respecto al estado original.</div>';
+        return;
+      }
+      box.innerHTML = list.map(c => (
+        '<article class="tcard">' +
+        '<div class="tcard-top"><div class="tcard-ot">OT ' + esc(c.OT || c.ID) + ' · ' + esc(c.Especialidad) + '</div><span class="badge ' + (c.confirmed ? 'b-ok' : 'b-proc') + '">' + (c.confirmed ? 'Dejado / Revisado' : 'Modificado') + '</span></div>' +
+        '<div class="small"><strong>' + esc(c.Equipo) + '</strong> · ' + esc(c.Planta) + '</div>' +
+        '<div class="small">Cambios: <strong>' + esc((c.diffs || []).join(' · ')) + '</strong></div>' +
+        '<div class="diff-grid">' +
+          '<div class="diff-box"><strong>Original</strong><div>Avance: ' + c.original.Avance_Pct + '% (' + esc(c.original.Estatus) + ')</div><div>Resp: ' + esc(c.original.Atendido_Por || '—') + '</div><div>Obs: ' + esc(c.original.Observacion || '—') + '</div></div>' +
+          '<div class="diff-box curr"><strong>Actual</strong><div>Avance: ' + c.actual.Avance_Pct + '% (' + esc(c.actual.Estatus) + ')</div><div>Resp: ' + esc(c.actual.Atendido_Por || '—') + '</div><div>Obs: ' + esc(c.actual.Observacion || '—') + '</div></div>' +
+        '</div>' +
+        '<div class="card-foot">' +
+          '<button class="btn btn-ok btn-sm" onclick="confirmChange(\'' + esc(c.ID) + '\')">Dejar cambio</button>' +
+          '<button class="btn btn-danger btn-sm" onclick="revertChange(\'' + esc(c.ID) + '\')">Dejar como original</button>' +
+        '</div></article>'
+      )).join('');
+    }
+
+    function renderKPIs() {
+      const g = (STATE.resumen && STATE.resumen.global) || {};
+      document.getElementById('k-av').textContent = (g.avancePct || 0) + '%';
+      document.getElementById('k-hh').innerHTML = '<span>' + fmtNum(g.hhEjec) + ' / ' + fmtNum(g.hhProg) + ' HH</span>';
+      document.getElementById('k-tot').textContent = g.total || 0;
+      document.getElementById('k-est').innerHTML = '<span>' + (g.completado || 0) + ' comp · ' + (g.enProceso || 0) + ' proc · ' + (g.pendiente || 0) + ' pend</span>';
+    }
+
+    function renderEsp() {
+      const map = (STATE.resumen && STATE.resumen.porEspecialidad) || {};
+      const html = ['Mecánico','Eléctrico','Instrumentación'].map(k => {
+        const b = map[k] || {}, pct = Math.max(0, Math.min(100, b.avancePct || 0));
+        return '<div class="esp-card"><div class="esp-head"><span>' + esc(k) + '</span><span>' + pct + '%</span></div><div class="bar"><i style="width:' + pct + '%"></i></div><div class="small">' + fmtNum(b.hhEjec) + ' / ' + fmtNum(b.hhProg) + ' HH · ' + (b.completado || 0) + '/' + (b.total || 0) + ' comp</div></div>';
+      }).join('');
+      document.getElementById('esp-cards').innerHTML = html;
+      document.getElementById('gantt-esp').innerHTML = html;
+    }
+
+    function toggleHhExpand() {
+      const box = document.getElementById('hh-box'), exp = box.classList.toggle('expanded');
+      document.getElementById('btn-hh-expand').textContent = exp ? 'Reducir' : 'Ver completo';
+      if (STATE.hhChart) STATE.hhChart.resize();
+    }
+
+    function renderHhChart() {
+      const ctx = document.getElementById('canvas-hh'); if (!ctx || typeof Chart === 'undefined') return;
+      const map = (STATE.resumen && STATE.resumen.porEspecialidad) || {};
+      const labels = ['Mecánico','Eléctrico','Instrumentación'];
+      const prog = labels.map(k => (map[k] && map[k].hhProg) || 0);
+      const ejec = labels.map(k => (map[k] && map[k].hhEjec) || 0);
+      if (STATE.hhChart) STATE.hhChart.destroy();
+      STATE.hhChart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [
+            { label: 'HH Programadas', data: prog, backgroundColor: '#475569', borderRadius: 0, grouped: true, categoryPercentage: 0.68, barPercentage: 1.0 },
+            { label: 'HH Ejecutadas', data: ejec, backgroundColor: '#1d4ed8', borderRadius: 0, grouped: true, categoryPercentage: 0.68, barPercentage: 1.0 }
+          ]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          onClick: (_, els) => { if (els && els.length) { document.getElementById('f-esp').value = labels[els[0].index]; renderTasks(); toast('Filtrado por ' + labels[els[0].index]); } },
+          plugins: { legend: { position: 'bottom' } },
+          scales: { y: { beginAtZero: true } }
+        }
+      });
+    }
+
+    function parseDMY(s) { const m = String(s || '').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/); return m ? new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1])) : null; }
+    function setGanttZoom(z) { STATE.ganttZoom = z; ['fit','week','day'].forEach(k => document.getElementById('gz-' + k).classList.toggle('active', k === z)); renderGantt(); }
+    function toggleGanttExpand() { const shell = document.getElementById('gantt-shell'), exp = shell.classList.toggle('expanded'); document.getElementById('btn-g-exp').textContent = exp ? 'Reducir' : 'Expandir'; }
+    function toggleGanttCollapse() { STATE.ganttCollapsed = !STATE.ganttCollapsed; document.getElementById('btn-g-col').textContent = STATE.ganttCollapsed ? 'Expandir grupos' : 'Colapsar'; renderGantt(); }
+    function scrollGanttToCut() { const cut = document.querySelector('.gantt-cut-line'); if (cut) cut.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' }); }
+
+    function renderGantt() {
+      const tbl = document.getElementById('gantt-table'); if (!tbl) return;
+      const groupBy = document.getElementById('g-group').value || 'Especialidad';
+      const sortBy = document.getElementById('g-sort').value || 'Inicio';
+      const corteStr = getCorteDateStr(), corteDate = new Date(corteStr + 'T00:00:00');
+      const validTasks = STATE.tasks.filter(t => parseDMY(t.Inicio) && parseDMY(t.Fin));
+      document.getElementById('gantt-subtitle').textContent = validTasks.length + ' actividades · Haz clic en cualquier barra para editar avance y HH';
+      if (!validTasks.length) { tbl.innerHTML = '<tbody><tr><td>Sin fechas válidas</td></tr></tbody>'; return; }
+
+      let minD = new Date(Math.min(...validTasks.map(t => parseDMY(t.Inicio).getTime())));
+      let maxD = new Date(Math.max(...validTasks.map(t => parseDMY(t.Fin).getTime())));
+      minD.setDate(minD.getDate() - 2); maxD.setDate(maxD.getDate() + 2);
+      const days = []; for (let d = new Date(minD.getTime()); d <= maxD; d.setDate(d.getDate() + 1)) days.push(new Date(d.getTime()));
+      const colW = STATE.ganttZoom === 'day' ? 42 : (STATE.ganttZoom === 'week' ? 28 : 22);
+      const dayNames = ['D','L','M','X','J','V','S'];
+      const months = [];
+      days.forEach((d, idx) => { const mKey = d.toLocaleString('es-VE', { month: 'short', year: 'numeric' }); if (!months.length || months[months.length - 1].label !== mKey) months.push({ label: mKey, span: 1, startIdx: idx }); else months[months.length - 1].span++; });
+      const cutIdx = Math.max(0, Math.min(days.length - 1, Math.round((corteDate - minD) / 86400000)));
+      const cutPct = ((cutIdx + 0.5) / days.length) * 100;
+
+      let thead = '<thead><tr><th class="col-ot" rowspan="2">OT · Equipo</th>';
+      months.forEach(m => { const isCutM = cutIdx >= m.startIdx && cutIdx < m.startIdx + m.span; thead += '<th colspan="' + m.span + '">' + esc(m.label) + (isCutM ? ' <span style="background:#dc2626;padding:1px 6px;border-radius:999px;font-size:9px">CORTE</span>' : '') + '</th>'; });
+      thead += '</tr><tr>';
+      days.forEach((d, idx) => { const isCut = idx === cutIdx; thead += '<th style="width:' + colW + 'px;min-width:' + colW + 'px;' + (isCut ? 'background:#dc2626;' : '') + '">' + dayNames[d.getDay()] + '<br>' + d.getDate() + '</th>'; });
+      thead += '</tr></thead>';
+
+      const groups = {}; validTasks.forEach(t => { const k = t[groupBy] || 'Sin Grupo'; (groups[k] = groups[k] || []).push(t); });
+      let tbody = '<tbody>';
+      Object.keys(groups).sort().forEach(gName => {
+        const arr = groups[gName].slice().sort((a, b) => sortBy === 'OT' ? String(a.OT).localeCompare(String(b.OT), 'es', { numeric: true }) : (sortBy === 'Avance' ? b.Avance_Pct - a.Avance_Pct : parseDMY(a.Inicio) - parseDMY(b.Inicio)));
+        const avgAv = Math.round(arr.reduce((s, x) => s + x.Avance_Pct, 0) / arr.length);
+        const gId = 'gg_' + gName.replace(/[^a-zA-Z0-9]/g, '_');
+        tbody += '<tr class="gantt-group-row" onclick="toggleGroupRows(\'' + gId + '\')"><td class="col-ot">' + (STATE.ganttCollapsed ? '▸ ' : '▾ ') + esc(gName) + ' <span class="small">' + arr.length + ' · ' + avgAv + '%</span></td><td class="gantt-cell" colspan="' + days.length + '"><div class="gantt-group-bar" style="width:' + Math.min(100, Math.max(15, avgAv * 0.7)) + '%"></div></td></tr>';
+        arr.forEach(t => {
+          const sIdx = Math.max(0, Math.round((parseDMY(t.Inicio) - minD) / 86400000));
+          const eIdx = Math.max(sIdx + 1, Math.round((parseDMY(t.Fin) - minD) / 86400000) + 1);
+          const leftPct = (sIdx / days.length) * 100, widthPct = Math.max(1.5, ((eIdx - sIdx) / days.length) * 100);
+          const colorCls = t.Especialidad === 'Eléctrico' ? 'orange' : (t.Especialidad === 'Instrumentación' ? 'green' : '');
+          tbody += '<tr class="gantt-item-row ' + gId + (STATE.ganttCollapsed ? ' hidden' : '') + '">' +
+            '<td class="col-ot"><strong>OT ' + esc(t.OT || t.ID) + '</strong> <span class="small">' + esc(t.Planta) + '</span><div class="small">' + esc(t.Equipo) + '</div></td>' +
+            '<td class="gantt-cell" colspan="' + days.length + '"><div class="gantt-cut-line" style="left:' + cutPct.toFixed(2) + '%"></div>' +
+            '<div class="gantt-task-bar" style="left:' + leftPct.toFixed(2) + '%;width:' + widthPct.toFixed(2) + '%" onclick="openEditTask(' + t._row + ')" title="Clic para editar avance">' +
+            '<div class="gantt-task-fill ' + colorCls + '" style="width:' + t.Avance_Pct + '%"></div><span class="gantt-task-label">' + t.Avance_Pct + '%</span></div></td></tr>';
+        });
+      });
+      tbody += '</tbody>';
+      tbl.innerHTML = thead + tbody;
+
+      const g = (STATE.resumen && STATE.resumen.global) || {};
+      document.getElementById('gantt-kpis').innerHTML =
+        '<div class="kpi-top"><div class="lbl">Avance Global (HH)</div><div class="val">' + (g.avancePct || 0) + '%</div><div class="sub"><span>' + fmtNum(g.hhEjec) + ' / ' + fmtNum(g.hhProg) + ' HH</span></div></div>' +
+        '<div class="kpi-top green"><div class="lbl">Completadas</div><div class="val">' + (g.completado || 0) + '</div><div class="sub"><span>de ' + (g.total || 0) + '</span></div></div>' +
+        '<div class="kpi-top slate"><div class="lbl">En Proceso</div><div class="val">' + (g.enProceso || 0) + '</div><div class="sub"><span>activas</span></div></div>' +
+        '<div class="kpi-top navy"><div class="lbl">Pendientes</div><div class="val">' + (g.pendiente || 0) + '</div><div class="sub"><span>por iniciar</span></div></div>';
+    }
+    function toggleGroupRows(cls) { document.querySelectorAll('.' + cls).forEach(r => r.classList.toggle('hidden')); }
+
+    function setCurvaMode(m) { STATE.curvaMode = m; document.getElementById('cm-pct').classList.toggle('active', m === 'pct'); document.getElementById('cm-hh').classList.toggle('active', m === 'hh'); renderCurvaS(); }
+    function setCurvaCalendar(c) { STATE.curvaCal = c; document.getElementById('cd-work').classList.toggle('active', c === 'work'); document.getElementById('cd-all').classList.toggle('active', c === 'all'); renderCurvaS(); }
+    function toggleCurvaExpand() { const box = document.getElementById('curva-box'); box.classList.toggle('expanded'); if (STATE.curvaChart) STATE.curvaChart.resize(); }
+    function exportCurvaPNG() { const cv = document.getElementById('canvas-curva-s'); const a = document.createElement('a'); a.download = 'Curva_S_PDM.png'; a.href = cv.toDataURL('image/png'); a.click(); }
+
+    function renderCurvaS() {
+      const corteStr = getCorteDateStr();
+      let pts = (STATE.curvaS || []).slice();
+      if (STATE.curvaCal === 'work') pts = pts.filter(p => { const d = new Date(p.fecha + 'T00:00:00'); return d.getDay() !== 0 && d.getDay() !== 6; });
+      const g = (STATE.resumen && STATE.resumen.global) || {};
+      const totalProg = g.hhProg || 1, totalEjec = g.hhEjec || 0;
+      const atCut = pts.filter(p => p.fecha <= corteStr);
+      const cutRow = atCut.length ? atCut[atCut.length - 1] : (pts[0] || { planAcumPct: 0, hhPlanAcum: 0 });
+      const planPct = cutRow.planAcumPct || 0, realPct = totalProg > 0 ? (totalEjec / totalProg) * 100 : 0, desv = realPct - planPct;
+      const remHh = Math.max(0, totalProg - totalEjec), remPct = totalProg > 0 ? (remHh / totalProg) * 100 : 0;
+
+      document.getElementById('cs-plan').textContent = fmtNum(planPct) + '%';
+      document.getElementById('cs-hh-plan').textContent = fmtNum(cutRow.hhPlanAcum) + ' HH';
+      document.getElementById('cs-real').textContent = fmtNum(realPct) + '%';
+      document.getElementById('cs-hh-real').textContent = fmtNum(totalEjec) + ' / ' + fmtNum(totalProg) + ' HH';
+      document.getElementById('cs-act-txt').textContent = (g.total || 0) + ' act.';
+      document.getElementById('cs-var').textContent = (desv >= 0 ? '+' : '') + fmtNum(desv) + ' pts';
+      document.getElementById('cs-hh-var').textContent = fmtNum(totalEjec - (cutRow.hhPlanAcum || 0)) + ' HH';
+      document.getElementById('cs-rem-hh').textContent = fmtNum(remHh) + ' HH';
+      document.getElementById('cs-rem-pct').textContent = fmtNum(remPct) + '%';
+
+      const ctx = document.getElementById('canvas-curva-s'); if (!ctx || typeof Chart === 'undefined') return;
+      const showBars = document.getElementById('cs-show-bars').checked;
+      const labels = pts.map(p => p.label);
+      const planSeries = pts.map(p => STATE.curvaMode === 'hh' ? p.hhPlanAcum : p.planAcumPct);
+      const cutIdx = pts.findIndex(p => p.fecha >= corteStr);
+      const rIdx = cutIdx >= 0 ? cutIdx : pts.length - 1;
+      const realVal = STATE.curvaMode === 'hh' ? totalEjec : Number(realPct.toFixed(2));
+      const realSeries = pts.map((_, i) => i === rIdx ? realVal : null);
+
+      const corteParts = corteStr.split('-');
+      const corteDMY = corteParts.length === 3 ? (corteParts[2] + '/' + corteParts[1] + '/' + corteParts[0]) : corteStr;
+
+      const datasets = [
+        { type: 'line', label: 'Planificado Acumulado (%)', data: planSeries, borderColor: '#1e3a8a', backgroundColor: 'rgba(30,58,138,.08)', fill: true, tension: 0.25, pointRadius: 3.5, pointHoverRadius: 6, pointBackgroundColor: '#ffffff', pointBorderColor: '#1e3a8a', pointBorderWidth: 2, borderWidth: 2.5, order: 1, yAxisID: 'y' },
+        { type: 'line', label: 'Real Acumulado (punto %)', data: realSeries, showLine: false, pointRadius: 8, pointHoverRadius: 10, pointBackgroundColor: '#dc2626', pointBorderColor: '#dc2626', order: 0, yAxisID: 'y' }
+      ];
+      if (showBars) {
+        datasets.push({ type: 'bar', label: 'HH Plan / día', data: pts.map(p => p.hhPlanDia), backgroundColor: 'rgba(148,163,184,.55)', hoverBackgroundColor: 'rgba(100,116,139,.75)', borderRadius: 2, order: 10, yAxisID: 'y1' });
+      }
+
+      if (STATE.curvaChart) STATE.curvaChart.destroy();
+      STATE.curvaChart = new Chart(ctx, {
+        data: { labels, datasets },
+        options: {
+          responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
+          plugins: {
+            legend: {
+              position: 'bottom',
+              labels: {
+                usePointStyle: false, boxWidth: 26,
+                generateLabels: chart => chart.data.datasets.map((ds, i) => ({
+                  text: ds.label, fillStyle: i === 0 ? '#ffffff' : (i === 1 ? '#dc2626' : '#cbd5e1'),
+                  strokeStyle: i === 0 ? '#1e3a8a' : (i === 1 ? '#dc2626' : '#cbd5e1'), lineWidth: i === 0 ? 3 : 1,
+                  hidden: !chart.isDatasetVisible(i), datasetIndex: i
+                }))
+              }
+            },
+            tooltip: {
+              backgroundColor: 'rgba(30,41,59,.96)', titleColor: '#ffffff', bodyColor: '#f8fafc',
+              borderColor: 'rgba(255,255,255,.12)', borderWidth: 1, padding: 10, boxWidth: 10, boxHeight: 10, usePointStyle: false,
+              callbacks: {
+                title: items => {
+                  const idx = items[0] ? items[0].dataIndex : 0, p = pts[idx]; if (!p) return '';
+                  const parts = p.fecha.split('-'), dmy = parts.length === 3 ? (parts[2] + '/' + parts[1] + '/' + parts[0]) : p.fecha;
+                  return 'Fecha: ' + dmy + (idx === rIdx ? ' (Corte ' + corteDMY + ')' : '');
+                },
+                label: item => {
+                  const idx = item.dataIndex, p = pts[idx] || {};
+                  if (item.datasetIndex === 1) { if (item.parsed.y === null || item.parsed.y === undefined) return null; return ' Real Acumulado (punto %): ' + (STATE.curvaMode === 'hh' ? fmtNum(totalEjec) + ' HH' : realPct.toFixed(2)); }
+                  if (item.datasetIndex === 0) { const v = STATE.curvaMode === 'hh' ? (p.hhPlanAcum || 0) : (p.planAcumPct || 0); return ' Planificado Acumulado (%): ' + (STATE.curvaMode === 'hh' ? fmtNum(v) + ' HH' : Number(v).toFixed(2)); }
+                  return ' HH Plan / día: ' + Number(p.hhPlanDia || 0).toFixed(2);
+                }
+              }
+            }
+          },
+          scales: { y: { beginAtZero: true, max: STATE.curvaMode === 'hh' ? undefined : 100 }, y1: { position: 'right', beginAtZero: true, grid: { drawOnChartArea: false }, display: showBars } }
+        }
+      });
+
+      const mapEsp = (STATE.resumen && STATE.resumen.porEspecialidad) || {};
+      document.getElementById('tbody-curva-esp').innerHTML = ['Mecánico','Eléctrico','Instrumentación'].map(k => {
+        const b = mapEsp[k] || {}, rEsp = b.avancePct || 0, dEsp = rEsp - planPct;
+        return '<tr><td>' + esc(k) + '</td><td>' + (b.total || 0) + '</td><td>' + fmtNum(b.hhEjec) + '/' + fmtNum(b.hhProg) + '</td><td>' + fmtNum(planPct) + '%</td><td><strong>' + fmtNum(rEsp) + '%</strong></td><td>' + (dEsp >= 0 ? '+' : '') + fmtNum(dEsp) + '</td><td>' + (dEsp >= -3 ? 'En Plan' : 'Atención') + '</td></tr>';
+      }).join('');
+    }
+
+    function renderEvidenciasStrip(t) {
+      const evs = t.Evidencias || [];
+      if (!evs.length) return '';
+      return '<div class="ev-strip">' + evs.map(ev => (
+        '<img class="ev-thumb" src="' + esc(ev.thumbUrl) + '" alt="' + esc(ev.name) + '" title="' + esc(ev.name) + '" onclick="openPhotoModal(\'OT ' + esc(t.OT || t.ID) + ' · ' + esc(t.Equipo) + '\', \'' + esc(ev.viewUrl) + '\')" onerror="this.style.display=\'none\'" />'
+      )).join('') + '</div>';
+    }
+
+    function renderTasks() {
+      const q = (document.getElementById('f-q').value || '').toLowerCase(), esp = document.getElementById('f-esp').value, grp = document.getElementById('f-grp').value;
+      const list = STATE.tasks.filter(t => (!esp || t.Especialidad === esp) && (!grp || t.Grupo === grp) && (!q || [t.OT,t.Equipo,t.Detalle,t.Planta,t.Grupo,t.Atendido_Por].join(' ').toLowerCase().includes(q)));
+      document.getElementById('tasks-count').textContent = list.length + ' actividades mostradas';
+      document.getElementById('cards-tasks').innerHTML = list.map(t => (
+        '<article class="tcard"><div class="tcard-top"><div class="tcard-ot">OT ' + esc(t.OT || t.ID) + ' · ' + esc(t.Especialidad) + '</div><span class="badge ' + (t.Avance_Pct >= 100 ? 'b-ok' : 'b-proc') + '">' + esc(t.Estatus) + '</span></div>' +
+        '<div><strong>' + esc(t.Equipo) + '</strong></div><div class="small">' + esc(t.Detalle) + '</div><div class="small">' + esc(t.Planta) + ' · ' + esc(t.Grupo) + ' · ' + t.Avance_Pct + '%</div>' +
+        (t.Atendido_Por ? '<div class="small">Atendido por: <strong>' + esc(t.Atendido_Por) + '</strong></div>' : '') +
+        (t.Observacion ? '<div class="obs-note">' + esc(t.Observacion) + '</div>' : '') +
+        renderEvidenciasStrip(t) +
+        '<div class="card-foot"><span class="small">' + (t.Inicio || '') + ' - ' + (t.Fin || '') + '</span><button class="btn btn-primary btn-sm" onclick="openEditTask(' + t._row + ')">Editar</button></div></article>'
+      )).join('');
+      document.getElementById('tbody-tasks').innerHTML = list.map(t => (
+        '<tr><td><strong>' + esc(t.ID) + '</strong><div class="small">OT ' + esc(t.OT) + '</div></td><td>' + esc(t.Especialidad) + '</td><td>' + esc(t.Planta) + '<div class="small">' + esc(t.Grupo) + '</div></td>' +
+        '<td><strong>' + esc(t.Equipo) + '</strong><div class="small">' + esc(t.Detalle) + '</div></td><td class="small">' + (t.Inicio || '') + '<br>' + (t.Fin || '') + '</td><td class="small">' + fmtNum(t.HH_Ejecutadas) + ' / ' + fmtNum(t.HH_Prog) + '</td>' +
+        '<td><strong>' + t.Avance_Pct + '%</strong></td><td class="small">' + esc(t.Atendido_Por || '—') + '</td><td class="small obs-col">' + esc(t.Observacion || '—') + '</td><td>' + (renderEvidenciasStrip(t) || '<span class="small">—</span>') + '</td><td><button class="btn btn-primary btn-sm" onclick="openEditTask(' + t._row + ')">Editar</button></td></tr>'
+      )).join('');
+    }
+
+    function renderEvidenciasGallery() {
+      const area = document.getElementById('pr-area').value;
+      const items = STATE.tasks.filter(t => (!area || t.Especialidad === area) && (t.Evidencias && t.Evidencias.length > 0));
+      const box = document.getElementById('evidencias-gallery');
+      if (!items.length) {
+        box.innerHTML = '<div class="small">No hay evidencias fotográficas cargadas para el filtro seleccionado.</div>';
+        return;
+      }
+      box.innerHTML = items.map(t => (
+        '<div class="ev-card">' +
+        '<div class="tcard-top"><div class="tcard-ot">OT ' + esc(t.OT || t.ID) + ' · ' + esc(t.Especialidad) + '</div><span class="badge b-ok">' + t.Evidencias.length + ' fotos</span></div>' +
+        '<div class="small"><strong>' + esc(t.Equipo) + '</strong> · ' + esc(t.Planta) + ' · ' + t.Avance_Pct + '%</div>' +
+        '<div class="ev-grid-lg">' + t.Evidencias.map(ev => (
+          '<img class="ev-img-lg" src="' + esc(ev.thumbUrl) + '" alt="' + esc(ev.name) + '" onclick="openPhotoModal(\'OT ' + esc(t.OT || t.ID) + ' · ' + esc(t.Equipo) + '\', \'' + esc(ev.viewUrl) + '\')" onerror="this.style.display=\'none\'" />'
+        )).join('') + '</div>' +
+        (t.Observacion ? '<div class="obs-note">' + esc(t.Observacion) + '</div>' : '') +
+        '</div>'
+      )).join('');
+    }
+
+    function openEditTask(rowNum) {
+      const t = STATE.tasks.find(x => Number(x._row) === Number(rowNum)); if (!t) return;
+      document.getElementById('ed-row').value = t._row; document.getElementById('ed-id').value = t.ID; document.getElementById('ed-hhprog').value = t.HH_Prog || 0;
+      document.getElementById('ed-title').textContent = 'OT ' + (t.OT || t.ID) + ' · ' + t.Especialidad;
+      document.getElementById('ed-sub').textContent = t.Planta + ' | ' + t.Grupo + ' | HH Prog: ' + (t.HH_Prog || 0) + ' | ' + (t.Inicio || '') + ' → ' + (t.Fin || '');
+      document.getElementById('ed-corte').value = getCorteDateStr();
+      document.getElementById('ed-atendido').value = t.Atendido_Por || ''; document.getElementById('ed-obs').value = t.Observacion || '';
+      document.getElementById('ed-photo').value = '';
+      applyAvanceUI(t.Avance_Pct, t.Estatus);
+      document.getElementById('modal-edit').classList.add('open');
+    }
+    function applyAvanceUI(pct, estOpt) {
+      const v = Math.max(0, Math.min(100, Number(pct) || 0));
+      const hhP = Number(document.getElementById('ed-hhprog').value) || 0;
+      document.getElementById('ed-av').value = v; document.getElementById('ed-slider').value = v;
+      document.getElementById('ed-hhejec').value = (hhP * (v / 100)).toFixed(2) + ' HH';
+      document.getElementById('ed-est').value = estOpt || (v >= 100 ? 'Completado' : (v > 0 ? 'En Proceso' : 'Pendiente'));
+      document.querySelectorAll('.quick-pcts button').forEach(b => b.classList.toggle('active', Number(b.dataset.q) === v));
+    }
+    function onAvanceInput() { applyAvanceUI(document.getElementById('ed-av').value); }
+    function onAvanceSlider() { applyAvanceUI(document.getElementById('ed-slider').value); }
+    function setQuickPct(v) { applyAvanceUI(v); }
+
+    function fileToBase64Payload(file) {
+      return new Promise((resolve, reject) => {
+        if (!file) return resolve(null);
+        const r = new FileReader();
+        r.onload = () => { const s = String(r.result || ''); resolve({ name: file.name, mimeType: file.type || 'image/jpeg', base64: s.includes(',') ? s.split(',')[1] : s }); };
+        r.onerror = reject; r.readAsDataURL(file);
+      });
+    }
+
+    async function saveTask() {
+      const file = document.getElementById('ed-photo').files[0], photo = await fileToBase64Payload(file);
+      const payload = { _row: Number(document.getElementById('ed-row').value), Avance_Pct: Number(document.getElementById('ed-av').value), Estatus: document.getElementById('ed-est').value, Atendido_Por: document.getElementById('ed-atendido').value, Observacion: document.getElementById('ed-obs').value, Fecha_Cierre: document.getElementById('ed-corte').value || getCorteDateStr(), photo, adminToken: STATE.adminToken };
+      closeModal('modal-edit'); setStatus('● Guardando...', '');
+      google.script.run.withSuccessHandler(res => {
+        if (res && res.ok) {
+          const idx = STATE.tasks.findIndex(x => Number(x._row) === Number(payload._row));
+          if (idx !== -1 && res.updatedTask) STATE.tasks[idx] = res.updatedTask;
+          STATE.resumen = res.resumen || STATE.resumen; STATE.curvaS = res.curvaS || STATE.curvaS;
+          if (STATE.isAdmin) {
+            STATE.bitacora = res.bitacora || STATE.bitacora;
+            STATE.cambios = res.cambios || STATE.cambios;
+          }
+          if (res.presentaciones) STATE.presentaciones = res.presentaciones;
+          if (res.latestPresentacion && res.latestPresentacion.Slides_URL) setActiveSlide(res.latestPresentacion.Slides_URL);
+          renderKPIs(); renderEsp(); renderAllCharts(); renderTasks(); renderPresentaciones(); renderEvidenciasGallery();
+          if (STATE.isAdmin) { renderCambios(); renderLog(); }
+          if (res.slidesUpdated) toast(res.emailSent ? ('Guardado · Correo: ' + res.emailSubject) : 'Guardado y agregado a Slides');
+          else toast(res.emailSent ? ('Guardado (sin foto, no entra a Slides) · ' + res.emailSubject) : 'Guardado (sin foto: no se agrega a Slides)');
+        }
+        setStatus('● ' + STATE.tasks.length + ' act. al día', 'ok');
+      }).updateTask(payload);
+    }
+
+    function startJornadaFromEdit() {
+      const id = document.getElementById('ed-id').value, t = STATE.tasks.find(x => String(x.ID) === String(id)); if (!t) return;
+      google.script.run.withSuccessHandler(res => toast(res && res.emailSent ? ('Inicio enviado · ' + res.emailSubject) : 'Inicio de jornada registrado')).registrarInicioJornada({
+        ID_Actividad: t.ID, OT: t.OT, Especialidad: t.Especialidad, Planta: t.Planta, Grupo: t.Grupo, Equipo: t.Equipo,
+        Atendido_Por: document.getElementById('ed-atendido').value, Notas: document.getElementById('ed-obs').value
+      });
+    }
+
+    function computeMttoStats(list) {
+      let total = 0, atendidas = 0, enProceso = 0, completadas = 0, pendientes = 0;
+      (list || []).forEach(m => {
+        total++;
+        if (m.Estatus === 'Completado') { completadas++; atendidas++; }
+        else if (m.Estatus === 'En Proceso') { enProceso++; atendidas++; }
+        else { pendientes++; }
+      });
+      const avancePct = total > 0 ? ((completadas / total) * 100).toFixed(1) : '0.0';
+      return { total, atendidas, enProceso, completadas, pendientes, avancePct };
+    }
+
+    function renderMtto() {
+      const q = (document.getElementById('m-q').value || '').toLowerCase(), area = document.getElementById('m-area').value, est = document.getElementById('m-est').value;
+      const list = STATE.mtto.filter(m => (!area || m.Area === area) && (!est || m.Estatus === est) && (!q || [m.Area,m.OT,m.Equipo,m.Descripcion,m.Comentarios].join(' ').toLowerCase().includes(q)));
+      const st = (!area && !est && !q && STATE.resumenMtto)
+        ? { total: STATE.resumenMtto.total || 0, atendidas: STATE.resumenMtto.atendidas || 0, enProceso: STATE.resumenMtto.enProceso || 0, completadas: STATE.resumenMtto.completadas || 0, pendientes: STATE.resumenMtto.pendientes || 0, avancePct: (STATE.resumenMtto.avancePct || 0).toFixed(1) }
+        : computeMttoStats(list);
+      document.getElementById('mt-tot').textContent = st.total;
+      document.getElementById('mt-att').textContent = st.atendidas;
+      document.getElementById('mt-proc').textContent = st.enProceso;
+      document.getElementById('mt-comp').textContent = st.completadas;
+      document.getElementById('mt-pend').textContent = st.pendientes;
+      document.getElementById('mt-pct').textContent = st.avancePct + '%';
+
+      document.getElementById('tbody-mtto').innerHTML = list.map(m => '<tr><td><strong>' + esc(m.Area) + '</strong></td><td>' + esc(m.OT) + '</td><td><strong>' + esc(m.Equipo) + '</strong><div class="small">' + esc(m.Descripcion) + '</div></td><td><span class="badge b-proc">' + esc(m.Estatus) + '</span></td><td class="obs-col">' + esc(m.Comentarios || '—') + '</td><td><button class="btn btn-primary btn-sm" onclick="openEditMtto(' + m._row + ')">Editar</button></td></tr>').join('');
+    }
+    function openEditMtto(rowNum) { const m = STATE.mtto.find(x => Number(x._row) === Number(rowNum)); if (!m) return; document.getElementById('mt-row').value = m._row; document.getElementById('mt-title').textContent = m.Equipo || ('OT ' + m.OT); document.getElementById('mt-est').value = m.Estatus || 'Pendiente'; document.getElementById('mt-com').value = m.Comentarios || ''; document.getElementById('modal-mtto').classList.add('open'); }
+    function saveMtto() { const payload = { _row: Number(document.getElementById('mt-row').value), Estatus: document.getElementById('mt-est').value, Comentarios: document.getElementById('mt-com').value }; closeModal('modal-mtto'); google.script.run.withSuccessHandler(res => { if (res && res.ok) { STATE.mtto = res.mtto || []; STATE.resumenMtto = res.resumenMtto || null; if (res.presentaciones) STATE.presentaciones = res.presentaciones; if (res.latestPresentacion && res.latestPresentacion.Slides_URL) setActiveSlide(res.latestPresentacion.Slides_URL); renderMtto(); renderPresentaciones(); toast('Procesos / Producción guardado'); } }).updateMtto(payload); }
+
+    function renderProviders() {
+      const pRes = STATE.resumenProveedores || {};
+      document.getElementById('pv-tot').textContent = pRes.total || 0; document.getElementById('pv-ok').textContent = pRes.completado || 0; document.getElementById('pv-pct').textContent = (pRes.avancePct || 0) + '% avance'; document.getElementById('pv-proc').textContent = pRes.enProceso || 0; document.getElementById('pv-pend').textContent = pRes.pendiente || 0;
+      const q = (document.getElementById('p-q').value || '').toLowerCase(), area = document.getElementById('p-area').value, est = document.getElementById('p-est').value;
+      const list = STATE.proveedores.filter(p => (!area || p.Area === area) && (!est || p.Estatus === est) && (!q || [p.Area,p.Descripcion_Trabajo,p.Proveedor,p.Comentarios].join(' ').toLowerCase().includes(q)));
+      document.getElementById('tbody-prov').innerHTML = list.map(p => '<tr><td>' + esc(p.Area) + '</td><td>' + esc(p.Descripcion_Trabajo) + '</td><td><strong>' + esc(p.Proveedor) + '</strong></td><td><span class="badge b-proc">' + esc(p.Estatus) + '</span></td><td class="obs-col">' + esc(p.Comentarios || '—') + '</td><td><button class="btn btn-primary btn-sm" onclick="openEditProv(' + p._row + ')">Editar</button></td></tr>').join('');
+    }
+    function openEditProv(rowNum) { const p = STATE.proveedores.find(x => Number(x._row) === Number(rowNum)); if (!p) return; document.getElementById('pv-row').value = p._row; document.getElementById('pv-title').textContent = p.Proveedor; document.getElementById('pv-est').value = p.Estatus || 'Pendiente'; document.getElementById('pv-com').value = p.Comentarios || ''; document.getElementById('modal-prov').classList.add('open'); }
+    function saveProv() { const payload = { _row: Number(document.getElementById('pv-row').value), Estatus: document.getElementById('pv-est').value, Comentarios: document.getElementById('pv-com').value }; closeModal('modal-prov'); google.script.run.withSuccessHandler(res => { if (res && res.ok) { STATE.proveedores = res.proveedores || []; STATE.resumenProveedores = res.resumenProveedores || null; if (res.presentaciones) STATE.presentaciones = res.presentaciones; if (res.latestPresentacion && res.latestPresentacion.Slides_URL) setActiveSlide(res.latestPresentacion.Slides_URL); renderProviders(); renderPresentaciones(); toast('Proveedor guardado'); } }).updateProveedor(payload); }
+
+    function renderPresentaciones() { document.getElementById('list-pres').innerHTML = STATE.presentaciones.map(p => '<article class="tcard"><div class="tcard-top"><div class="tcard-ot">' + esc(p.Titulo) + '</div><span class="badge b-ok">' + esc(p.Evidencias_Count) + ' fotos</span></div><div class="small">Plantas: ' + esc(p.Plantas || '—') + ' · Personal: ' + esc(p.Personal || '—') + '</div><div class="obs-note">Palabras clave: ' + esc(p.Palabras_Clave || '—') + '</div><div class="card-foot"><button class="btn btn-sm" onclick="setActiveSlide(\'' + esc(p.Slides_URL) + '\');toggleSlideExpand()">Expandir aquí</button><a class="btn btn-navy btn-sm" target="_blank" href="' + esc(p.Slides_URL) + '">Abrir Slides</a></div></article>').join(''); }
+    function openCloseDay() { if (!STATE.isAdmin) { toast('Acción restringida'); return; } document.getElementById('cd-date').value = getCorteDateStr(); document.getElementById('cd-notes').value = ''; document.getElementById('modal-close-day').classList.add('open'); }
+    function saveCloseDay() { if (!STATE.isAdmin) return; const payload = { Fecha_Cierre: document.getElementById('cd-date').value, Notas: document.getElementById('cd-notes').value, adminToken: STATE.adminToken }; closeModal('modal-close-day'); google.script.run.withSuccessHandler(res => { if (res && res.ok) { STATE.cierres = res.cierres || []; if (res.presentaciones) STATE.presentaciones = res.presentaciones; if (res.latestPresentacion && res.latestPresentacion.Slides_URL) setActiveSlide(res.latestPresentacion.Slides_URL); renderLog(); renderPresentaciones(); toast('Cierre del día guardado'); } }).registrarCierreDia(payload); }
+    function renderLog() {
+      if (!STATE.isAdmin) {
+        document.getElementById('tbody-cierres').innerHTML = '';
+        document.getElementById('tbody-log').innerHTML = '';
+        return;
+      }
+      document.getElementById('tbody-cierres').innerHTML = STATE.cierres.map(c => '<tr><td>' + esc(c.Fecha_Cierre) + '</td><td>' + c.Total_Actividades + '</td><td>' + fmtNum(c.HH_Prog_Total) + '</td><td>' + fmtNum(c.HH_Ejecutadas_Total) + '</td><td><strong>' + c.Avance_Global_Pct + '%</strong></td><td>' + c.Completado + '</td><td class="obs-col">' + esc(c.Resumen_Notas || '—') + '</td></tr>').join('');
+      document.getElementById('tbody-log').innerHTML = STATE.bitacora.slice(0, 150).map(b => '<tr><td>' + esc(b.Timestamp) + '</td><td>' + esc(b.OT) + '</td><td>' + esc(b.Especialidad) + '</td><td>' + esc(b.Planta) + '</td><td>' + b.Avance_Pct + '%</td><td>' + esc(b.Estatus) + '</td><td class="obs-col">' + esc(b.Observacion || '—') + '</td></tr>').join('');
+    }
+    window.addEventListener('DOMContentLoaded', () => {
+      STATE.adminToken = readStoredAdminToken();
+      reloadData(false);
+    });
+  </script>
+</body>
+</html>
